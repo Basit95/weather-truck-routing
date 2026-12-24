@@ -294,6 +294,11 @@ aside > .error {
   height: 100%;
 }
 
+.no-map {
+  margin: 0;
+  padding: 24px;
+}
+
 .legend {
   position: absolute;
   top: 10px;

@@ -1,5 +1,7 @@
 # Weather-Aware Truck Routing
 
+# Live app:# https://weather-truck-routing-ruddy.vercel.app/
+
 Helps a truck driver choose the safest route based on weather, load weight and
 travel time. Built with Django and React.
 

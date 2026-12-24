@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { fetchPlan } from './api'
 import { RouteCard } from './components/RouteCard'
-import { TripForm } from './components/TripForm'
 import { RouteMap } from './components/RouteMap'
+import { TripForm } from './components/TripForm'
 import type { Plan, Trip } from './types'
+
+// The map needs WebGL. Without it, the form and route cards still work.
+const HAS_WEBGL = document.createElement('canvas').getContext('webgl2') !== null
 
 export default function App() {
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -53,7 +56,14 @@ export default function App() {
         )}
       </aside>
       <main>
-        <RouteMap plan={plan} selectedId={selectedId} onSelect={setSelectedId} />
+        {HAS_WEBGL ? (
+          <RouteMap plan={plan} selectedId={selectedId} onSelect={setSelectedId} />
+        ) : (
+          <p className="no-map">
+            This browser cannot show the map because WebGL is turned off. The routes
+            are still listed.
+          </p>
+        )}
       </main>
     </div>
   )
