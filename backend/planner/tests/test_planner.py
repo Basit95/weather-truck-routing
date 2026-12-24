@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from django.test import SimpleTestCase
 
-from planner.planner import ranking_key
+from planner.planner import explain_choice, ranking_key
 from planner.services.weather import Forecast
 
 
@@ -27,6 +27,16 @@ class RankingTests(SimpleTestCase):
         self.assertBetter(summary(average=0.2, hours=12), summary(average=0.6, hours=9))
         self.assertBetter(summary(hours=9), summary(hours=10))
 
+class ReasonTests(SimpleTestCase):
+    def test_reason_compares_with_the_fastest_route(self):
+        options = [
+            {"name": "via US 75", "summary": summary(hours=4)},
+            {"name": "via US 81", "summary": summary(hours=5)},
+            {"name": "via I 35", "summary": summary(severe=50, hours=3)},
+        ]
+        self.assertEqual(
+            explain_choice(options), "It has fewer Severe miles than the route via I 35."
+        )
 
 class ForecastTests(SimpleTestCase):
     def test_wind_is_blended_and_rain_uses_the_hour_that_is_ending(self):

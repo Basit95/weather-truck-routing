@@ -2,11 +2,16 @@
 The main flow: routes -> checkpoints -> weather at each ETA -> risk -> ranking.
 """
 
+from collections import defaultdict
 from datetime import timedelta
 
 from . import risk
 from .services.routing import get_routes
 from .services.weather import cell_for, get_forecasts
+
+HEATMAP_HOURS = 48
+MILES_PER_DEGREE = 69
+MAX_GAP = 5  # grid cells
 
 
 def plan_trip(origin, destination, departure, load_lb, interval_miles):
@@ -46,6 +51,7 @@ def plan_trip(origin, destination, departure, load_lb, interval_miles):
         "recommended_id": best["id"],
         "safe_to_travel": best["summary"]["miles_by_level"][risk.NO_TRAVEL] == 0,
         "reason": explain_choice(options),
+        "corridor": corridor_grid(routes),
         "routes": options,
     }
 
@@ -134,26 +140,29 @@ def ranking_key(summary):
 
 
 def explain_choice(options):
-    """One sentence on why the first option beat the second."""
-    best = options[0]["summary"]
-    if best["miles_by_level"][risk.NO_TRAVEL] > 0:
+    """One sentence on why the first option is the best one."""
+    best = options[0]
+    if best["summary"]["miles_by_level"][risk.NO_TRAVEL] > 0:
         return "Every route has No Travel weather. Delay the trip if you can."
     if len(options) == 1:
         return "This is the only practical route between these places."
 
-    best_key = ranking_key(best)
-    next_key = ranking_key(options[1]["summary"])
+    # Drivers will ask "why not the fastest one?", so compare with that route.
+    rival = min(options, key=lambda option: option["summary"]["hours"])
+    if rival is best:
+        rival = options[1]
+
     reasons = [
-        "It has the fewest No Travel miles.",
-        "It has the fewest Severe miles.",
-        "Severe miles are equal, and it has the fewest High miles.",
-        "Severe and High miles are equal, and it has the lowest average risk.",
-        "Weather risk is equal, and it is the fastest.",
+        f"It avoids the No Travel weather on the route {rival['name']}.",
+        f"It has fewer Severe miles than the route {rival['name']}.",
+        f"It has fewer High miles than the route {rival['name']}.",
+        f"It has a lower average risk than the route {rival['name']}.",
     ]
-    for ours, theirs, reason in zip(best_key, next_key, reasons):
-        if ours != theirs:
+    ours, theirs = ranking_key(best["summary"]), ranking_key(rival["summary"])
+    for our_value, their_value, reason in zip(ours, theirs, reasons):
+        if our_value != their_value:
             return reason
-    return "The routes are equal on weather risk and time."
+    return "It is the fastest route, and no other route has a lower weather risk."
 
 
 def checkpoint_json(stop):
@@ -167,3 +176,51 @@ def checkpoint_json(stop):
         "level": stop["level"],
         "levels": stop["levels"],
     }
+
+def corridor_grid(routes):
+    """
+    Grid points on and beside the routes, where the heatmap needs weather.
+
+    Longer trips use a wider grid. That keeps the number of points small enough
+    for the free weather API.
+    """
+    longest = max(route.total_miles for route in routes)
+    step = round(min(max(longest / 1500, 0.15), 1.5), 2)
+    walk = step * MILES_PER_DEGREE / 2
+
+    cells = set()
+    for route in routes:
+        mile = 0
+        while mile <= route.total_miles:
+            (lat, lng), _ = route.position_at(mile)
+            row, column = round(lat / step), round(lng / step)
+            for row_offset in (-1, 0, 1):
+                for column_offset in (-1, 0, 1):
+                    cells.add((row + row_offset, column + column_offset))
+            mile += walk
+
+    # Fill small gaps between routes, so the heatmap has no holes.
+    columns_by_row = defaultdict(list)
+    for row, column in sorted(cells):
+        columns_by_row[row].append(column)
+    for row, columns in columns_by_row.items():
+        for left, right in zip(columns, columns[1:]):
+            if right - left <= MAX_GAP:
+                cells.update((row, column) for column in range(left, right))
+
+    points = [[round(r * step, 3), round(c * step, 3)] for r, c in sorted(cells)]
+    return {"step": step, "points": points}
+
+
+def build_heatmap(points, departure, load_lb):
+    """Wind, rain and snow scores for every point, for each hour from 0 to 48."""
+    hours = [departure + timedelta(hours=h) for h in range(HEATMAP_HOURS + 1)]
+    forecasts = get_forecasts([cell_for(p) for p in points], hours[0], hours[-1])
+
+    heatmap = {"wind": [], "rain": [], "snow": []}
+    for point in points:
+        forecast = forecasts[cell_for(point)]
+        scores = [risk.heat_scores(forecast.at(hour), load_lb) for hour in hours]
+        for condition in heatmap:
+            heatmap[condition].append([score[condition] for score in scores])
+    return heatmap

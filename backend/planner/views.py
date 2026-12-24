@@ -6,8 +6,8 @@ from functools import wraps
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
-from .forms import TripForm
-from .planner import plan_trip
+from .forms import HeatmapForm, TripForm
+from .planner import build_heatmap, plan_trip
 from .services.geocoding import search_places
 from .services.http import ServiceError
 
@@ -66,3 +66,13 @@ def plan(request):
         interval_miles=data["interval_miles"],
     )
     return JsonResponse(result)
+
+@require_POST
+@api_errors
+def heatmap(request):
+    data, error = validate(HeatmapForm, request)
+    if error:
+        return error
+    return JsonResponse(
+        build_heatmap(data["points"], data["departure"], data["load_lb"])
+    )

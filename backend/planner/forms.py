@@ -6,6 +6,7 @@ from django import forms
 from django.utils import timezone
 
 MAX_DAYS_AHEAD = 7
+MAX_HEATMAP_POINTS = 600
 
 
 class DepartureAndLoadForm(forms.Form):
@@ -43,3 +44,19 @@ class TripForm(DepartureAndLoadForm):
         if None not in origin and origin == destination:
             raise forms.ValidationError("Origin and destination are the same place.")
         return data
+
+
+class HeatmapForm(DepartureAndLoadForm):
+    points = forms.JSONField()
+
+    def clean_points(self):
+        points = self.cleaned_data["points"]
+        if not isinstance(points, list) or not 0 < len(points) <= MAX_HEATMAP_POINTS:
+            raise forms.ValidationError("Send between 1 and 600 points.")
+        try:
+            points = [(float(lat), float(lng)) for lat, lng in points]
+        except (TypeError, ValueError):
+            raise forms.ValidationError("Each point must be [lat, lng].")
+        if any(abs(lat) > 90 or abs(lng) > 180 for lat, lng in points):
+            raise forms.ValidationError("A point is outside the map.")
+        return points
