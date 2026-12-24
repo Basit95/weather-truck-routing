@@ -67,13 +67,13 @@ then travel time.
 
 - The routing API sometimes finds fewer than three routes. The app then asks for
   detours, and shows fewer than three if no sensible one exists.
+- The public routing server refuses requests over 1,500 km. Longer trips are routed
+  in parts through points along the way, so they load slower and can be somewhat
+  longer than the best possible road.
 - Travel times do not include driver rest breaks.
 - On long trips the heatmap points are further apart, so it is less detailed.
 - The free APIs have usage limits. The app asks the user to try again when it
   reaches one.
-- The public routing server refuses requests over 1,500 km. Longer trips are routed
-  in parts through points along the way, so they load slower and can be somewhat
-  longer than the best possible road.
 
 ## APIs
 
